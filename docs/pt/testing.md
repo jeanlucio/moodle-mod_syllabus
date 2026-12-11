@@ -20,12 +20,13 @@ verificam o que só uma sessão de navegador real, com múltiplos usuários, con
   a mesma coisa que "isso está visível agora", e só um carregamento de página real via
   `view.php`, como cada papel, realmente prova que os dois ficam sincronizados.
 
-### Testes da Biblioteca da Atividade (`tests/lib_test.php`)
+### Testes da Biblioteca da Atividade (`tests/lib_test.php`, `tests/mod_form_test.php`)
 
 | Arquivo de teste | Casos |
 |-------------------|------:|
 | `lib_test.php` | 4 |
-| **Subtotal** | **4** |
+| `mod_form_test.php` | 1 |
+| **Subtotal** | **5** |
 
 ### Testes dos Handlers de Custom Fields (`tests/customfield/`)
 
@@ -51,7 +52,8 @@ verificam o que só uma sessão de navegador real, com múltiplos usuários, con
 | `plan_completeness_checker_test.php` | 12 |
 | `plan_snapshot_test.php` | 7 |
 | `structural_change_detector_test.php` | 4 |
-| **Subtotal** | **48** |
+| `text_test.php` | 3 |
+| **Subtotal** | **51** |
 
 ### Testes de Web Services (`tests/external/`)
 
@@ -92,14 +94,14 @@ verificam o que só uma sessão de navegador real, com múltiplos usuários, con
 
 | Arquivo de teste | Casos |
 |-------------------|------:|
-| `privacy_provider_test.php` | 15 |
+| `privacy_provider_test.php` | 19 |
 | `db_upgrade_test.php` | 10 |
-| `backup_restore_test.php` | 5 |
+| `backup_restore_test.php` | 7 |
 | `cross_instance_security_test.php` | 2 |
 | `db_uninstall_test.php` | 1 |
-| **Subtotal** | **33** |
+| **Subtotal** | **39** |
 
-| **Total geral** | **217** |
+| **Total geral** | **227** |
 
 ```bash
 vendor/bin/phpunit --bootstrap lib/phpunit/bootstrap.php mod/syllabus

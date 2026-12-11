@@ -449,4 +449,132 @@ final class privacy_provider_test extends provider_testcase {
         $plan = $DB->get_record('syllabus', ['id' => $syllabus->id], '*', MUST_EXIST);
         $this->assertNotNull($plan->submittedby, 'Empty approved lists must never anonymise anything.');
     }
+
+    /**
+     * Creates a plan sent back with a reason by the coordinator and resubmitted with a note.
+     *
+     * @return array [\stdClass $syllabus, \stdClass $submitter, \stdClass $reviewer, \context_module $context]
+     */
+    private function create_plan_with_review_texts(): array {
+        $course = $this->getDataGenerator()->create_course();
+        $syllabus = $this->getDataGenerator()->create_module('syllabus', ['course' => $course->id]);
+        $submitter = $this->getDataGenerator()->create_user();
+        $reviewer = $this->getDataGenerator()->create_user();
+
+        plan_state_manager::submit($syllabus->id, (int) $submitter->id);
+        plan_state_manager::request_changes($syllabus->id, (int) $reviewer->id, 'Add the bibliography.');
+        plan_state_manager::submit($syllabus->id, (int) $submitter->id, 'Added it.');
+
+        $cm = get_coursemodule_from_instance('syllabus', $syllabus->id, 0, false, MUST_EXIST);
+        return [$syllabus, $submitter, $reviewer, context_module::instance($cm->id)];
+    }
+
+    /**
+     * Every column of the declared tables is either declared or deliberately left out.
+     *
+     * @return void
+     */
+    public function test_get_metadata_declares_or_leaves_out_every_column(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+
+        // The plan's own content and the technical keys, left out on purpose (see get_metadata()).
+        $leftout = [
+            'syllabus' => [
+                'course', 'name', 'intro', 'introformat', 'status', 'reviewsnapshot', 'academicperiod',
+                'coursestartdate', 'courseenddate', 'totalduration', 'presentationvideourl', 'stagecount',
+                'grademethod', 'finalassessmenttitle', 'finalassessmenttype', 'finalassessmentstartdate',
+                'finalassessmentenddate', 'finalassessmentpoints', 'timecreated', 'timemodified',
+            ],
+            'syllabus_review_notes' => ['syllabusid', 'area', 'instanceid', 'fieldid'],
+        ];
+
+        $collection = provider::get_metadata(new \core_privacy\local\metadata\collection('mod_syllabus'));
+        $checked = [];
+        foreach ($collection->get_collection() as $item) {
+            if (!$item instanceof \core_privacy\local\metadata\types\database_table) {
+                continue;
+            }
+            $table = $item->get_name();
+            $columns = array_values(array_diff(array_keys($DB->get_columns($table)), ['id']));
+            $explained = array_merge(array_keys($item->get_privacy_fields()), $leftout[$table]);
+            sort($columns);
+            sort($explained);
+            $this->assertSame($columns, $explained, $table);
+            $checked[] = $table;
+        }
+        sort($checked);
+        $this->assertSame(['syllabus', 'syllabus_review_notes'], $checked);
+    }
+
+    /**
+     * The coordinator's reason goes to the coordinator's export, the teacher's note to the teacher's.
+     *
+     * @return void
+     */
+    public function test_export_gives_each_review_text_to_its_author(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+
+        [, $submitter, $reviewer, $context] = $this->create_plan_with_review_texts();
+        $path = [get_string('pluginname', 'mod_syllabus')];
+
+        $contextlist = provider::get_contexts_for_userid($reviewer->id);
+        provider::export_user_data(new approved_contextlist($reviewer, 'mod_syllabus', $contextlist->get_contextids()));
+        $data = writer::with_context($context)->get_data($path);
+        $this->assertSame('Add the bibliography.', $data->reviewed->changesrequestedreason);
+        $this->assertFalse(property_exists($data, 'submitted'));
+
+        writer::reset();
+        $contextlist = provider::get_contexts_for_userid($submitter->id);
+        provider::export_user_data(new approved_contextlist($submitter, 'mod_syllabus', $contextlist->get_contextids()));
+        $data = writer::with_context($context)->get_data($path);
+        $this->assertSame('Added it.', $data->submitted->resubmissionnote);
+        $this->assertFalse(property_exists($data, 'reviewed'));
+    }
+
+    /**
+     * Deleting a user's data clears the review text they wrote and keeps the other one.
+     *
+     * @return void
+     */
+    public function test_delete_clears_each_review_text_with_its_author(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        $this->setAdminUser();
+
+        [$syllabus, $submitter, $reviewer, $context] = $this->create_plan_with_review_texts();
+
+        provider::delete_data_for_users(new approved_userlist($context, 'mod_syllabus', [$reviewer->id]));
+        $plan = $DB->get_record('syllabus', ['id' => $syllabus->id], '*', MUST_EXIST);
+        $this->assertNull($plan->changesrequestedreason);
+        $this->assertSame('Added it.', $plan->resubmissionnote);
+
+        $contextlist = provider::get_contexts_for_userid($submitter->id);
+        provider::delete_data_for_user(new approved_contextlist($submitter, 'mod_syllabus', $contextlist->get_contextids()));
+        $plan = $DB->get_record('syllabus', ['id' => $syllabus->id], '*', MUST_EXIST);
+        $this->assertNull($plan->resubmissionnote);
+    }
+
+    /**
+     * Deleting everyone's data in the context clears both review texts.
+     *
+     * @return void
+     */
+    public function test_delete_for_all_users_clears_both_review_texts(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        $this->setAdminUser();
+
+        [$syllabus, , , $context] = $this->create_plan_with_review_texts();
+
+        provider::delete_data_for_all_users_in_context($context);
+
+        $plan = $DB->get_record('syllabus', ['id' => $syllabus->id], '*', MUST_EXIST);
+        $this->assertNull($plan->changesrequestedreason);
+        $this->assertNull($plan->resubmissionnote);
+    }
 }

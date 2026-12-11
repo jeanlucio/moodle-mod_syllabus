@@ -57,19 +57,27 @@ class provider implements
      * @return collection A listing of user data stored through this system.
      */
     public static function get_metadata(collection $collection): collection {
+        // The other columns of syllabus are the plan itself (course content shared with the
+        // students, not data about a person) and reviewsnapshot, a copy of that content kept to
+        // show what changed since the last review.
         $collection->add_database_table('syllabus', [
             'submittedby'    => 'privacy:metadata:syllabus:submittedby',
             'timesubmitted'  => 'privacy:metadata:syllabus:timesubmitted',
+            'resubmissionnote' => 'privacy:metadata:syllabus:resubmissionnote',
             'reviewedby'     => 'privacy:metadata:syllabus:reviewedby',
             'timereviewed'   => 'privacy:metadata:syllabus:timereviewed',
+            'changesrequestedreason' => 'privacy:metadata:syllabus:changesrequestedreason',
             'unpublishedby'  => 'privacy:metadata:syllabus:unpublishedby',
             'timeunpublished' => 'privacy:metadata:syllabus:timeunpublished',
         ], 'privacy:metadata:syllabus');
 
+        // The other columns of syllabus_review_notes (syllabusid, area, instanceid, fieldid)
+        // only point to the plan field the note is about.
         $collection->add_database_table('syllabus_review_notes', [
             'reviewerid'  => 'privacy:metadata:syllabus_review_notes:reviewerid',
             'note'        => 'privacy:metadata:syllabus_review_notes:note',
             'timecreated' => 'privacy:metadata:syllabus_review_notes:timecreated',
+            'timemodified' => 'privacy:metadata:syllabus_review_notes:timemodified',
         ], 'privacy:metadata:syllabus_review_notes');
 
         return $collection;
@@ -177,11 +185,17 @@ class provider implements
                 $roles['submitted'] = (object) [
                     'time' => transform::datetime((int) $plan->timesubmitted),
                 ];
+                if ((string) $plan->resubmissionnote !== '') {
+                    $roles['submitted']->resubmissionnote = $plan->resubmissionnote;
+                }
             }
             if ((int) $plan->reviewedby === $userid) {
                 $roles['reviewed'] = (object) [
                     'time' => transform::datetime((int) $plan->timereviewed),
                 ];
+                if ((string) $plan->changesrequestedreason !== '') {
+                    $roles['reviewed']->changesrequestedreason = $plan->changesrequestedreason;
+                }
             }
             if ((int) $plan->unpublishedby === $userid) {
                 $roles['unpublished'] = (object) [
@@ -306,7 +320,9 @@ class provider implements
 
     /**
      * Nulls out submittedby/reviewedby/unpublishedby on a plan, optionally only for the given
-     * user ids. The plan row itself is never deleted here — it is shared, ongoing course
+     * user ids, together with the review text each of them wrote: the teacher's note to the
+     * coordinator goes with submittedby, the coordinator's reason for requesting changes with
+     * reviewedby. The plan row itself is never deleted here — it is shared, ongoing course
      * content students and tutors depend on, not a per-user submission (see class docblock).
      *
      * @param \moodle_database $db
@@ -339,10 +355,12 @@ class provider implements
 
         if ($matches((int) $plan->submittedby)) {
             $update->submittedby = null;
+            $update->resubmissionnote = null;
             $changed = true;
         }
         if ($matches((int) $plan->reviewedby)) {
             $update->reviewedby = null;
+            $update->changesrequestedreason = null;
             $changed = true;
         }
         if ($matches((int) $plan->unpublishedby)) {

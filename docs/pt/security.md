@@ -33,3 +33,6 @@
   regra de só anonimizar: o conteúdo inteiro de uma observação é texto autoral do revisor, então
   excluir os dados de um revisor apaga a linha da observação por completo, em vez de só
   anonimizar uma referência nela
+* Os dois textos da revisão guardados no plano acompanham o seu autor: o motivo da coordenação
+  ao pedir ajustes vai com o revisor, a observação do(a) professor(a) ao reenviar vai com quem
+  submeteu. Cada um é exportado para o seu autor e apagado quando os dados desse autor são excluídos

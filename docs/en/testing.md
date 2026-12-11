@@ -19,12 +19,13 @@ approved, then verify what only a real, multi-user browser session can prove:
   the same thing as "is this currently visible", and only a real page load through
   `view.php` as each role actually proves the two stay in sync.
 
-### Activity Library Tests (`tests/lib_test.php`)
+### Activity Library Tests (`tests/lib_test.php`, `tests/mod_form_test.php`)
 
 | Test file | Cases |
 |-----------|------:|
 | `lib_test.php` | 4 |
-| **Subtotal** | **4** |
+| `mod_form_test.php` | 1 |
+| **Subtotal** | **5** |
 
 ### Custom Fields Handler Tests (`tests/customfield/`)
 
@@ -50,7 +51,8 @@ approved, then verify what only a real, multi-user browser session can prove:
 | `plan_completeness_checker_test.php` | 12 |
 | `plan_snapshot_test.php` | 7 |
 | `structural_change_detector_test.php` | 4 |
-| **Subtotal** | **48** |
+| `text_test.php` | 3 |
+| **Subtotal** | **51** |
 
 ### Web Services Tests (`tests/external/`)
 
@@ -91,14 +93,14 @@ approved, then verify what only a real, multi-user browser session can prove:
 
 | Test file | Cases |
 |-----------|------:|
-| `privacy_provider_test.php` | 15 |
+| `privacy_provider_test.php` | 19 |
 | `db_upgrade_test.php` | 10 |
-| `backup_restore_test.php` | 5 |
+| `backup_restore_test.php` | 7 |
 | `cross_instance_security_test.php` | 2 |
 | `db_uninstall_test.php` | 1 |
-| **Subtotal** | **33** |
+| **Subtotal** | **39** |
 
-| **Grand Total** | **217** |
+| **Grand Total** | **227** |
 
 ```bash
 vendor/bin/phpunit --bootstrap lib/phpunit/bootstrap.php mod/syllabus

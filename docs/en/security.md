@@ -31,3 +31,6 @@
   anonymise-only rule: a note's entire substance is the reviewer's own authored text, so
   deleting a reviewer's data deletes the note row outright rather than anonymising a reference
   on it
+* The two review texts kept on the plan follow their author: the coordinator's reason for
+  requesting changes goes with the reviewer, the teacher's note on resubmission with the
+  submitter. Each is exported to its author and cleared when that author's data is deleted

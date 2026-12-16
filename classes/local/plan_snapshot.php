@@ -67,6 +67,70 @@ final class plan_snapshot {
      */
     private const ACTIVITY_FIELDS = ['title', 'type', 'category', 'startdate', 'enddate', 'points'];
 
+    /** @var string[] Which of the tracked columns above hold a scheduled date. */
+    private const DATE_FIELDS = [
+        'coursestartdate',
+        'courseenddate',
+        'finalassessmentstartdate',
+        'finalassessmentenddate',
+        'startdate',
+        'enddate',
+        'syncdate',
+    ];
+
+    /**
+     * Moves the scheduled dates of a syllabus, week or activity row to another calendar.
+     *
+     * @param stdClass $record The row, changed in place.
+     * @param callable $shift Receives a stored date and returns the moved one (empty values unchanged).
+     * @return void
+     */
+    public static function shift_dates(stdClass $record, callable $shift): void {
+        foreach (self::DATE_FIELDS as $field) {
+            if (property_exists($record, $field)) {
+                $record->$field = $shift($record->$field);
+            }
+        }
+    }
+
+    /**
+     * Rewrites a restored snapshot so it still describes the restored plan: dates moved as the plan's own
+     * dates were, weeks and activities keyed by their new ids. Otherwise the next review would report every
+     * date as changed and every week as both new and removed.
+     *
+     * A row with no new id was already deleted from the plan when the backup was made. It keeps its place in
+     * the snapshot under the negative of its old id, which no row has, so it is still reported as removed.
+     *
+     * @param array $snapshot Decoded syllabus.reviewsnapshot.
+     * @param callable $shift Receives a stored date and returns the moved one.
+     * @param callable $newweekid Receives an old week id and returns the new one, or 0.
+     * @param callable $newactivityid Receives an old activity id and returns the new one, or 0.
+     * @return array The rewritten snapshot.
+     */
+    public static function relocate(array $snapshot, callable $shift, callable $newweekid, callable $newactivityid): array {
+        $move = static function (array $fields) use ($shift): array {
+            foreach (array_intersect(self::DATE_FIELDS, array_keys($fields)) as $field) {
+                $fields[$field] = $shift($fields[$field]);
+            }
+            return $fields;
+        };
+
+        $weeks = [];
+        foreach ($snapshot['weeks'] ?? [] as $weekid => $week) {
+            $activities = [];
+            foreach ($week['activities'] ?? [] as $activityid => $activity) {
+                $activities[$newactivityid((int) $activityid) ?: -abs((int) $activityid)] = $move($activity);
+            }
+            $week = $move($week);
+            $week['activities'] = $activities;
+            $weeks[$newweekid((int) $weekid) ?: -abs((int) $weekid)] = $week;
+        }
+        $snapshot['plan'] = $move($snapshot['plan'] ?? []);
+        $snapshot['weeks'] = $weeks;
+
+        return $snapshot;
+    }
+
     /**
      * Builds the current snapshot of a plan.
      *

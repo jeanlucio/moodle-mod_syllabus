@@ -233,9 +233,10 @@ final class backup_restore_test extends \advanced_testcase {
      * course. Mirrors mod_playerwords's own full-course backup/restore test pattern.
      *
      * @param \stdClass $course Source course.
+     * @param int $startdate Start date given to the restored course, 0 to keep the original one.
      * @return \stdClass The new course the backup was restored into.
      */
-    private function backup_and_restore_into_new_course(\stdClass $course): \stdClass {
+    private function backup_and_restore_into_new_course(\stdClass $course, int $startdate = 0): \stdClass {
         global $CFG;
         require_once($CFG->dirroot . '/backup/util/includes/backup_includes.php');
         require_once($CFG->dirroot . '/backup/util/includes/restore_includes.php');
@@ -267,6 +268,9 @@ final class backup_restore_test extends \advanced_testcase {
             $admin->id,
             \backup::TARGET_EXISTING_ADDING
         );
+        if ($startdate) {
+            $rc->get_plan()->get_setting('course_startdate')->set_value($startdate);
+        }
         $rc->execute_precheck();
         $rc->execute_plan();
         $rc->destroy();
@@ -524,7 +528,79 @@ final class backup_restore_test extends \advanced_testcase {
 
         $restored = $DB->get_record('syllabus', ['course' => $newcourse->id], '*', MUST_EXIST);
         $this->assertSame('Rubric added to week 2', $restored->resubmissionnote);
-        $this->assertSame($original->reviewsnapshot, $restored->reviewsnapshot);
+
+        // The snapshot follows the restored rows: compared with the restored plan, nothing changed.
+        $this->assert_nothing_changed_since_review($restored);
+    }
+
+    /**
+     * Asserts that a plan is equal to the snapshot of its last review.
+     *
+     * @param \stdClass $plan The syllabus record.
+     * @return void
+     */
+    private function assert_nothing_changed_since_review(\stdClass $plan): void {
+        $reader = new \mod_syllabus\output\plan_reader($plan);
+        $diff = \mod_syllabus\local\plan_snapshot::diff(
+            json_decode($plan->reviewsnapshot, true),
+            json_decode(json_encode(\mod_syllabus\local\plan_snapshot::build(
+                $plan,
+                $reader->plan_narrative(),
+                $reader->weeks(),
+                $reader
+            )), true)
+        );
+        $this->assertSame([], array_filter($diff));
+    }
+
+    /**
+     * Restoring with another course start date moves every scheduled date of the plan, its weeks and its
+     * activities by the same amount, and the dates in the last review's snapshot with them. A date that
+     * was not set stays empty.
+     *
+     * @covers \restore_syllabus_activity_structure_step
+     * @covers \mod_syllabus\local\plan_snapshot
+     * @return void
+     */
+    public function test_restore_moves_the_plan_dates_with_the_course_start_date(): void {
+        global $DB;
+
+        $this->setAdminUser();
+        $start = strtotime('2026-06-01');
+        $course = $this->getDataGenerator()->create_course(['startdate' => $start]);
+        $author = $this->getDataGenerator()->create_user();
+        $reviewer = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($author->id, $course->id, 'editingteacher');
+        $this->getDataGenerator()->enrol_user($reviewer->id, $course->id, 'manager');
+        [$syllabus, $weekid, $activityid] = $this->seed_plan($course->id);
+        $DB->set_field('syllabus_weeks', 'syncdate', null, ['id' => $weekid]);
+        $manager = \mod_syllabus\local\plan_state_manager::class;
+        $manager::submit($syllabus->id, (int) $author->id);
+        $manager::request_changes($syllabus->id, (int) $reviewer->id, 'Add a rubric');
+        $original = $DB->get_record('syllabus', ['id' => $syllabus->id], '*', MUST_EXIST);
+
+        $offset = 365 * DAYSECS;
+        $newcourse = $this->backup_and_restore_into_new_course($course, $start + $offset);
+
+        $plan = $DB->get_record('syllabus', ['course' => $newcourse->id], '*', MUST_EXIST);
+        foreach (['coursestartdate', 'courseenddate', 'finalassessmentstartdate', 'finalassessmentenddate'] as $field) {
+            $this->assertEquals($original->$field + $offset, $plan->$field, $field);
+        }
+        $this->assertEquals($original->timereviewed, $plan->timereviewed);
+
+        $oldweek = $DB->get_record('syllabus_weeks', ['id' => $weekid], '*', MUST_EXIST);
+        $week = $DB->get_record('syllabus_weeks', ['syllabusid' => $plan->id], '*', MUST_EXIST);
+        foreach (['startdate', 'enddate'] as $field) {
+            $this->assertEquals($oldweek->$field + $offset, $week->$field, $field);
+        }
+        $this->assertNull($week->syncdate);
+        $oldactivity = $DB->get_record('syllabus_activities', ['id' => $activityid], '*', MUST_EXIST);
+        $activity = $DB->get_record('syllabus_activities', ['weekid' => $week->id], '*', MUST_EXIST);
+        foreach (['startdate', 'enddate'] as $field) {
+            $this->assertEquals($oldactivity->$field + $offset, $activity->$field, $field);
+        }
+
+        $this->assert_nothing_changed_since_review($plan);
     }
 
     /**

@@ -305,6 +305,46 @@ final class plan_snapshot_test extends advanced_testcase {
     }
 
     /**
+     * A restored snapshot is rekeyed by the new ids and its dates are moved. A week and an activity that were
+     * already deleted from the plan keep their place under an id no row has, so they are still reported as
+     * removed instead of being mistaken for a restored one.
+     *
+     * @return void
+     */
+    public function test_relocate_moves_dates_and_ids(): void {
+        $snapshot = [
+            'plan' => ['coursestartdate' => '100', 'courseenddate' => null, 'totalduration' => '30'],
+            'weeks' => [
+                5 => [
+                    'title' => 'Kept',
+                    'startdate' => '200',
+                    'activities' => [7 => ['title' => 'A', 'enddate' => '300'], 8 => ['title' => 'Gone']],
+                ],
+                6 => ['title' => 'Deleted week', 'syncdate' => '400', 'activities' => []],
+            ],
+        ];
+
+        $result = plan_snapshot::relocate(
+            $snapshot,
+            fn($date) => empty($date) ? $date : $date + 1000,
+            fn(int $oldid): int => $oldid === 5 ? 50 : 0,
+            fn(int $oldid): int => $oldid === 7 ? 70 : 0
+        );
+
+        $this->assertSame([
+            'plan' => ['coursestartdate' => 1100, 'courseenddate' => null, 'totalduration' => '30'],
+            'weeks' => [
+                50 => [
+                    'title' => 'Kept',
+                    'startdate' => 1200,
+                    'activities' => [70 => ['title' => 'A', 'enddate' => 1300], -8 => ['title' => 'Gone']],
+                ],
+                -6 => ['title' => 'Deleted week', 'syncdate' => 1400, 'activities' => []],
+            ],
+        ], $result);
+    }
+
+    /**
      * Re-fetches a syllabus record fresh from the database.
      *
      * @param int $syllabusid

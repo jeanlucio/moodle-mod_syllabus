@@ -49,10 +49,10 @@ approved, then verify what only a real, multi-user browser session can prove:
 |-----------|------:|
 | `plan_state_manager_test.php` | 25 |
 | `plan_completeness_checker_test.php` | 12 |
-| `plan_snapshot_test.php` | 7 |
+| `plan_snapshot_test.php` | 8 |
 | `structural_change_detector_test.php` | 4 |
 | `text_test.php` | 3 |
-| **Subtotal** | **51** |
+| **Subtotal** | **52** |
 
 ### Web Services Tests (`tests/external/`)
 
@@ -95,12 +95,12 @@ approved, then verify what only a real, multi-user browser session can prove:
 |-----------|------:|
 | `privacy_provider_test.php` | 19 |
 | `db_upgrade_test.php` | 10 |
-| `backup_restore_test.php` | 7 |
+| `backup_restore_test.php` | 8 |
 | `cross_instance_security_test.php` | 2 |
 | `db_uninstall_test.php` | 1 |
-| **Subtotal** | **39** |
+| **Subtotal** | **40** |
 
-| **Grand Total** | **227** |
+| **Grand Total** | **229** |
 
 ```bash
 vendor/bin/phpunit --bootstrap lib/phpunit/bootstrap.php mod/syllabus

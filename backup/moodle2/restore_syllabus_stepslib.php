@@ -18,6 +18,7 @@ use mod_syllabus\customfield\activity_handler;
 use mod_syllabus\customfield\plan_handler;
 use mod_syllabus\customfield\syllabus_handler_base;
 use mod_syllabus\customfield\week_handler;
+use mod_syllabus\local\plan_snapshot;
 
 /**
  * Restore steps for mod_syllabus.
@@ -31,6 +32,9 @@ use mod_syllabus\customfield\week_handler;
  * Define the complete syllabus structure for restore, including the three Custom Field areas.
  */
 class restore_syllabus_activity_structure_step extends restore_activity_structure_step {
+    /** @var string|null The backed-up reviewsnapshot, rewritten once every week and activity has its new id. */
+    private ?string $reviewsnapshot = null;
+
     /**
      * Define the structure for the syllabus activity.
      *
@@ -86,6 +90,17 @@ class restore_syllabus_activity_structure_step extends restore_activity_structur
     }
 
     /**
+     * Moves the plan's scheduled dates with the course start date, as core does with the dates of its own
+     * activities. The workflow dates (submitted, reviewed, unpublished) stay: they record what happened.
+     *
+     * @param stdClass $data Row about to be inserted, changed in place.
+     * @return void
+     */
+    private function shift_dates(stdClass $data): void {
+        plan_snapshot::shift_dates($data, fn($date) => $this->apply_date_offset($date));
+    }
+
+    /**
      * Process the syllabus element.
      *
      * @param array $data
@@ -99,6 +114,9 @@ class restore_syllabus_activity_structure_step extends restore_activity_structur
         $data->submittedby = $this->map_user($data->submittedby ?? null);
         $data->reviewedby = $this->map_user($data->reviewedby ?? null);
         $data->unpublishedby = $this->map_user($data->unpublishedby ?? null);
+
+        $this->reviewsnapshot = $data->reviewsnapshot ?? null;
+        $this->shift_dates($data);
 
         $newitemid = $DB->insert_record('syllabus', $data);
         $this->apply_activity_instance($newitemid);
@@ -142,6 +160,8 @@ class restore_syllabus_activity_structure_step extends restore_activity_structur
         $data = (object) $data;
         $oldid = $data->id;
         $data->syllabusid = $this->get_new_parentid('syllabus');
+
+        $this->shift_dates($data);
 
         $newitemid = $DB->insert_record('syllabus_weeks', $data);
 
@@ -190,6 +210,8 @@ class restore_syllabus_activity_structure_step extends restore_activity_structur
         $data = (object) $data;
         $oldid = $data->id;
         $data->weekid = $this->get_new_parentid('syllabus_week');
+
+        $this->shift_dates($data);
 
         $newitemid = $DB->insert_record('syllabus_activities', $data);
         $this->set_mapping('syllabus_activity', $oldid, $newitemid);
@@ -262,6 +284,20 @@ class restore_syllabus_activity_structure_step extends restore_activity_structur
      * @return void
      */
     protected function after_execute() {
+        global $DB;
+
         $this->add_related_files('mod_syllabus', 'intro', null);
+
+        $snapshot = json_decode((string) $this->reviewsnapshot, true);
+        if (!is_array($snapshot)) {
+            return;
+        }
+        $snapshot = plan_snapshot::relocate(
+            $snapshot,
+            fn($date) => $this->apply_date_offset($date),
+            fn(int $oldid): int => (int) $this->get_mappingid('syllabus_week', $oldid),
+            fn(int $oldid): int => (int) $this->get_mappingid('syllabus_activity', $oldid)
+        );
+        $DB->set_field('syllabus', 'reviewsnapshot', json_encode($snapshot), ['id' => $this->task->get_activityid()]);
     }
 }

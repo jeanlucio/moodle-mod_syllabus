@@ -93,4 +93,13 @@ class plan_changes_requested extends \core\event\base {
     public static function get_objectid_mapping(): array {
         return ['db' => 'syllabus', 'restore' => 'syllabus'];
     }
+
+    /**
+     * Map of the other data for restoring the event: the reason is text, with no id to remap.
+     *
+     * @return bool
+     */
+    public static function get_other_mapping(): bool {
+        return false;
+    }
 }
